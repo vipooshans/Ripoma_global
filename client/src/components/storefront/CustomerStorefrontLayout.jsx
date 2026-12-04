@@ -1,10 +1,11 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import { CustomerAuthContext } from '../../context/CustomerAuthContext';
 import CustomerNavbar from './CustomerNavbar';
 import CartDrawer from './CartDrawer';
 import CookieConsentBanner from './CookieConsentBanner';
-import { getCart, addToCart as addItem, removeFromCart, updateCartQty, getCartCount } from '../../utils/cart';
+import { getCart, addToCart as addItem, removeFromCart, updateCartQty, getCartCount, getMaxQty } from '../../utils/cart';
 import { getWishlist, getWishlistCount } from '../../utils/wishlist';
 
 const StorefrontContext = createContext(null);
@@ -27,6 +28,24 @@ const CustomerStorefrontLayout = () => {
   const cartCount = getCartCount(cart);
   const wishlistCount = getWishlistCount(wishlist);
 
+  // Scroll to #anchors (e.g. /customer#featured, /customer/help#contact) after navigation.
+  useEffect(() => {
+    if (!location.hash) return undefined;
+    const id = decodeURIComponent(location.hash.slice(1));
+    let tries = 0;
+    let timer;
+    const attempt = () => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else if (tries++ < 20) {
+        timer = setTimeout(attempt, 150); // content may still be loading
+      }
+    };
+    attempt();
+    return () => clearTimeout(timer);
+  }, [location.pathname, location.hash]);
+
   useEffect(() => {
     const sync = () => setCart(getCart());
     window.addEventListener('cart-updated', sync);
@@ -40,8 +59,14 @@ const CustomerStorefrontLayout = () => {
   }, []);
 
   const handleAddToCart = useCallback((product, openDrawer = true, qty = 1) => {
+    const before = getCart().find((i) => String(i.id) === String(product.id))?.qty || 0;
     const updated = addItem(product, qty);
     setCart(updated);
+    const line = updated.find((i) => String(i.id) === String(product.id));
+    const max = getMaxQty(line);
+    if (line && max != null && before + (parseInt(qty, 10) || 1) > line.qty) {
+      toast.error(`Only ${max} in stock — your cart already has the maximum available.`, { id: `stock-${product.id}` });
+    }
     if (openDrawer) {
       setCartOpen(true);
     }
@@ -52,6 +77,12 @@ const CustomerStorefrontLayout = () => {
   }, []);
 
   const handleUpdateQty = useCallback((id, qty) => {
+    const line = getCart().find((i) => String(i.id) === String(id));
+    const max = getMaxQty(line);
+    if (line && max != null && max > 0 && qty > max && qty > line.qty) {
+      toast.error(`Only ${max} in stock.`, { id: `stock-${id}` });
+      return;
+    }
     setCart(updateCartQty(id, qty));
   }, []);
 
@@ -96,7 +127,7 @@ const CustomerStorefrontLayout = () => {
         <main className="flex-1">
           <Outlet />
         </main>
-        <CookieConsentBanner />
+        <CookieConsentBanner suppressed={cartOpen} />
       </div>
     </StorefrontContext.Provider>
   );

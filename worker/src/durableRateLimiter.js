@@ -285,8 +285,13 @@ export function resolveRatePolicy(url, method) {
     return 'auth_reset';
   }
 
-  // 5. Public Storefront Browsing (GET)
-  if (method === 'GET' && path.startsWith('/api/storefront/')) {
+  // 5. Public Storefront Browsing (GET) and read-only calculations
+  //    (cart totals / coupon checks change no data and fire on every cart edit).
+  if (
+    (method === 'GET' && path.startsWith('/api/storefront/')) ||
+    (method === 'POST' &&
+      (path === '/api/storefront/cart/estimate' || path === '/api/storefront/coupons/validate'))
+  ) {
     return 'storefront_browse';
   }
 

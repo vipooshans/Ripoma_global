@@ -10,6 +10,7 @@ import CustomerFooter from '../../components/storefront/CustomerFooter';
 import storefrontService from '../../services/storefront.service';
 import { addToCart } from '../../utils/cart';
 import { formatPrice } from '../../utils/formatPrice';
+import { getApiErrorMessage } from '../../utils/apiError';
 
 const FLOW_STEPS = ['placed', 'confirmed', 'processing', 'shipped', 'delivered'];
 
@@ -60,7 +61,7 @@ const CustomerOrderDetail = () => {
         if (!cancelled) setOrder(data.order);
       } catch (err) {
         if (!cancelled) {
-          toast.error(err.response?.data?.message || 'Order not found');
+          toast.error(getApiErrorMessage(err, 'Order not found'));
           setOrder(null);
         }
       } finally {
@@ -132,7 +133,7 @@ const CustomerOrderDetail = () => {
       setCancelReason('');
       toast.success('Cancellation requested');
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Could not request cancellation');
+      toast.error(getApiErrorMessage(err, 'Could not request cancellation'));
     } finally {
       setCancelling(false);
     }

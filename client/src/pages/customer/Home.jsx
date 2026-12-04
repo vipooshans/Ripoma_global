@@ -105,7 +105,13 @@ const CustomerHome = () => {
         });
 
         // Stats & promos are cosmetic — never fail the whole page because of them
-        setStats(ok(statsRes)?.stats || { productCount: 0, categoryCount: 0 });
+        // If /stats failed, derive the counts from the categories response instead of showing "—".
+        const cats = ok(catRes)?.categories || [];
+        const derivedStats = {
+          productCount: cats.reduce((sum, c) => sum + (Number(c.productCount) || 0), 0),
+          categoryCount: cats.length
+        };
+        setStats(ok(statsRes)?.stats || derivedStats);
         setPromos(ok(promosRes)?.promos || { marquee: [], cards: [] });
         setFeatured(ok(featuredRes)?.products || []);
         setCategories(ok(catRes)?.categories || []);
@@ -139,7 +145,7 @@ const CustomerHome = () => {
   return (
     <div className="min-h-screen bg-white" id="top">
       {/* Hero */}
-      <section className="relative min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-teal-950 overflow-hidden flex flex-col">
+      <section className="relative min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-teal-950 overflow-clip flex flex-col">
         <div className="absolute inset-0 pointer-events-none">
           <img
             src="https://images.unsplash.com/photo-1494412574643-ff11b0a5c1c3?auto=format&fit=crop&w=1920&q=70"
@@ -337,7 +343,7 @@ const CustomerHome = () => {
       <FeatureHighlights />
 
       {/* CTA */}
-      <section id="about" className="py-16 sm:py-24 px-4 sm:px-6 lg:px-12 bg-gradient-to-br from-slate-900 via-slate-800 to-teal-950 relative overflow-hidden">
+      <section id="about" className="py-16 sm:py-24 px-4 sm:px-6 lg:px-12 bg-gradient-to-br from-slate-900 via-slate-800 to-teal-950 relative overflow-clip">
         <div className="absolute inset-0 pointer-events-none">
           <div className="absolute top-0 right-0 w-80 h-80 bg-teal-500/10 rounded-full blur-3xl" />
         </div>

@@ -6,6 +6,7 @@ import * as z from 'zod';
 import toast from 'react-hot-toast';
 import customerAuthService from '../../services/customerAuth.service';
 import { Eye, EyeOff, Lock, ArrowLeft } from 'lucide-react';
+import { getApiErrorMessage } from '../../utils/apiError';
 
 const schema = z
   .object({
@@ -40,7 +41,7 @@ const CustomerResetPassword = () => {
       toast.success('Password reset! You can now log in with your new password.');
       navigate('/customer/login');
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to reset password. The link may have expired.');
+      toast.error(getApiErrorMessage(err, 'Failed to reset password. The link may have expired.'));
     } finally {
       setSubmitting(false);
     }

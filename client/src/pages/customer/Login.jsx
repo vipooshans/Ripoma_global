@@ -7,6 +7,7 @@ import toast from 'react-hot-toast';
 import { CustomerAuthContext } from '../../context/CustomerAuthContext';
 import customerAuthService from '../../services/customerAuth.service';
 import GoogleSignInButton from '../../components/customer/GoogleSignInButton';
+import { getApiErrorMessage } from '../../utils/apiError';
 import {
   Eye,
   EyeOff,
@@ -18,7 +19,8 @@ import {
   Package,
   Truck,
   FileText,
-  Sparkles
+  Sparkles,
+  ArrowLeft
 } from 'lucide-react';
 
 const loginSchema = z.object({
@@ -54,7 +56,13 @@ const CustomerLogin = () => {
   const [unverifiedEmail, setUnverifiedEmail] = useState(null);
   const [resending, setResending] = useState(false);
 
-  const from = location.state?.from?.pathname || '/customer/profile';
+  // Return path: router state (from a guard) or ?redirect=/customer/... (survives reloads / shared links).
+  const redirectParam = new URLSearchParams(location.search).get('redirect');
+  const safeRedirect =
+    redirectParam && redirectParam.startsWith('/customer/') && !redirectParam.startsWith('//')
+      ? redirectParam
+      : null;
+  const from = location.state?.from?.pathname || safeRedirect || '/customer/profile';
 
   const {
     register,
@@ -73,11 +81,11 @@ const CustomerLogin = () => {
       toast.success('Welcome back! You are now logged in.');
       navigate(from, { replace: true });
     } catch (err) {
-      if (err.code === 'EMAIL_NOT_VERIFIED') {
+      if (err.response?.data?.code === 'EMAIL_NOT_VERIFIED' || err.code === 'EMAIL_NOT_VERIFIED') {
         setUnverifiedEmail(data.email);
-        toast.error(err.message);
+        toast.error(getApiErrorMessage(err, 'Please verify your email address before signing in.'));
       } else {
-        toast.error(err.message || 'Invalid email or password.');
+        toast.error(getApiErrorMessage(err, 'Invalid email or password.'));
       }
     } finally {
       setSubmitting(false);
@@ -92,7 +100,7 @@ const CustomerLogin = () => {
         toast.success('Welcome! You are signed in with Google.');
         navigate(from, { replace: true });
       } catch (err) {
-        toast.error(err.message || 'Google sign-in failed.');
+        toast.error(getApiErrorMessage(err, 'Google sign-in failed. Please try again.'));
       } finally {
         setGoogleSubmitting(false);
       }
@@ -106,15 +114,15 @@ const CustomerLogin = () => {
       setResending(true);
       await customerAuthService.resendVerification(unverifiedEmail);
       toast.success('Verification email sent. Please check your inbox.');
-    } catch {
-      toast.error('Could not resend verification email. Please try again.');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Could not resend verification email. Please try again.'));
     } finally {
       setResending(false);
     }
   };
 
   return (
-    <div className="relative flex items-center justify-center min-h-screen bg-slate-950 px-3 sm:px-4 py-6 sm:py-10 overflow-hidden">
+    <div className="relative flex items-center justify-center min-h-screen bg-slate-950 px-3 sm:px-4 py-6 sm:py-10 overflow-clip">
       {/* Ambient background */}
       <div className="absolute inset-0 auth-grid-overlay" />
       <div className="absolute -top-40 -left-40 w-[34rem] h-[34rem] bg-teal-500/20 rounded-full blur-[120px] animate-auth-blob" />
@@ -122,24 +130,30 @@ const CustomerLogin = () => {
       <div className="absolute top-1/3 right-1/4 w-72 h-72 bg-cyan-500/10 rounded-full blur-[100px] animate-auth-blob" />
 
       <div className="relative w-full max-w-5xl animate-auth-fade-up">
+        <Link
+          to="/customer"
+          className="inline-flex items-center gap-1.5 mb-3 text-xs font-bold text-slate-400 hover:text-teal-300 transition-colors"
+        >
+          <ArrowLeft size={14} /> Back to store
+        </Link>
         {/* Gradient border wrapper */}
         <div className="rounded-3xl p-[1px] bg-gradient-to-br from-teal-400/40 via-slate-700/40 to-emerald-400/30 shadow-2xl shadow-black/40">
-          <div className="rounded-3xl bg-white overflow-hidden flex flex-col md:flex-row min-h-[560px]">
+          <div className="rounded-3xl bg-white overflow-clip flex flex-col md:flex-row min-h-[560px]">
 
             {/* ── Left Brand Panel ── */}
-            <div className="md:w-[45%] relative overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-teal-950 text-white p-6 sm:p-8 lg:p-10 flex flex-col justify-between">
+            <div className="md:w-[45%] relative overflow-clip bg-gradient-to-br from-slate-950 via-slate-900 to-teal-950 text-white p-6 sm:p-8 lg:p-10 flex flex-col justify-between">
               <div className="absolute inset-0 auth-grid-overlay opacity-60" />
               <div className="absolute -top-24 -left-24 w-72 h-72 bg-teal-500/20 rounded-full blur-3xl animate-auth-blob" />
               <div className="absolute -bottom-20 -right-16 w-64 h-64 bg-emerald-400/15 rounded-full blur-3xl animate-auth-blob-slow" />
 
               {/* Logo */}
-              <div className="relative z-10">
+              <Link to="/customer" className="relative z-10 inline-block w-fit" aria-label="RIPOMA GLOBAL store home">
                 <img
                   src="/logo-white.svg"
                   alt="RIPOMA GLOBAL TRADING (PVT) LTD"
                   className="h-16 w-auto -ml-2"
                 />
-              </div>
+              </Link>
 
               {/* Center content */}
               <div className="my-6 md:my-0 relative z-10">
@@ -181,7 +195,7 @@ const CustomerLogin = () => {
 
               {/* Footer */}
               <div className="relative z-10 flex items-center justify-between text-[11px] text-slate-500">
-                <span>© {new Date().getFullYear()} RIPOMA GLOBAL Inc.</span>
+                <span>© {new Date().getFullYear()} RIPOMA GLOBAL TRADING (PVT) LTD</span>
                 <span className="inline-flex items-center gap-1 text-teal-400/80">
                   <ShieldCheck size={12} />
                   256-bit encrypted
@@ -218,7 +232,7 @@ const CustomerLogin = () => {
                   </div>
                 </div>
 
-                <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+                <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
                   {unverifiedEmail && (
                     <div className="rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 to-orange-50 px-4 py-3.5 text-sm text-amber-800 animate-auth-fade-up">
                       <p className="font-bold">Email not verified</p>
@@ -238,7 +252,7 @@ const CustomerLogin = () => {
 
                   {/* Email */}
                   <div className="group">
-                    <label className="auth-label">
+                    <label className="auth-label" htmlFor="customer-login-email">
                       <span className="inline-flex items-center gap-1.5">
                         <Mail size={12} className="text-teal-500" />
                         Email Address
@@ -247,8 +261,11 @@ const CustomerLogin = () => {
                     <input
                       id="customer-login-email"
                       type="email"
+                      autoComplete="email"
+                      inputMode="email"
+                      aria-invalid={errors.email ? 'true' : 'false'}
                       className={`auth-input ${
-                        errors.email ? 'border-rose-400 focus:ring-rose-500/10 focus:border-rose-500' : ''
+                        errors.email ? '!border-rose-400 focus:ring-rose-500/10 focus:!border-rose-500' : ''
                       }`}
                       placeholder="you@example.com"
                       {...register('email')}
@@ -261,7 +278,7 @@ const CustomerLogin = () => {
                   {/* Password */}
                   <div className="group">
                     <div className="flex justify-between items-center mb-1.5">
-                      <label className="auth-label mb-0">
+                      <label className="auth-label mb-0" htmlFor="customer-login-password">
                         <span className="inline-flex items-center gap-1.5">
                           <Lock size={12} className="text-teal-500" />
                           Password
@@ -278,8 +295,10 @@ const CustomerLogin = () => {
                       <input
                         id="customer-login-password"
                         type={showPassword ? 'text' : 'password'}
+                        autoComplete="current-password"
+                        aria-invalid={errors.password ? 'true' : 'false'}
                         className={`auth-input pr-10 ${
-                          errors.password ? 'border-rose-400 focus:ring-rose-500/10 focus:border-rose-500' : ''
+                          errors.password ? '!border-rose-400 focus:ring-rose-500/10 focus:!border-rose-500' : ''
                         }`}
                         placeholder="••••••••••••"
                         {...register('password')}
@@ -288,6 +307,7 @@ const CustomerLogin = () => {
                         type="button"
                         onClick={() => setShowPassword(!showPassword)}
                         className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-teal-600 transition-colors"
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
                       >
                         {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                       </button>
@@ -319,6 +339,7 @@ const CustomerLogin = () => {
                   Don't have an account?{' '}
                   <Link
                     to="/customer/register"
+                    state={location.state}
                     className="font-bold text-teal-600 hover:text-teal-700 transition-colors"
                   >
                     Create one for free

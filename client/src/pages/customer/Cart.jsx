@@ -3,15 +3,18 @@ import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   Home, ChevronRight, Package, ShoppingCart, Trash2, Bookmark,
-  ArrowRight, Tag, X, Loader2
+  ArrowRight, Tag, X, Loader2, AlertTriangle, RefreshCw
 } from 'lucide-react';
 import { useStorefront } from '../../components/storefront/CustomerStorefrontLayout';
 import CustomerFooter from '../../components/storefront/CustomerFooter';
 import { CustomerAuthContext } from '../../context/CustomerAuthContext';
 import storefrontService from '../../services/storefront.service';
 import { formatPrice } from '../../utils/formatPrice';
+import { getApiErrorMessage, isTransientApiError } from '../../utils/apiError';
 import {
   getCartSubtotal,
+  getMaxQty,
+  applyCartStock,
   getStoredCouponCode,
   setStoredCouponCode,
   clearStoredCouponCode
@@ -45,9 +48,14 @@ const CustomerCart = () => {
   const [appliedCode, setAppliedCode] = useState(() => getStoredCouponCode());
   const [estimate, setEstimate] = useState(emptyEstimate);
   const [estimating, setEstimating] = useState(false);
+  const [estimateError, setEstimateError] = useState('');
   const [couponError, setCouponError] = useState('');
   const [applyingCoupon, setApplyingCoupon] = useState(false);
   const debounceRef = useRef(null);
+  const cartRef = useRef(cart);
+  cartRef.current = cart;
+  // Only re-estimate when ids/quantities change (not when stock metadata is refreshed).
+  const cartKey = cart.map((i) => `${i.id}:${i.qty}`).join('|');
 
   useEffect(() => {
     const sync = () => setSaved(getSaved());
@@ -59,66 +67,65 @@ const CustomerCart = () => {
     if (!items.length) {
       setEstimate(emptyEstimate);
       setCouponError('');
+      setEstimateError('');
       return;
     }
+    const payloadItems = items.map((i) => ({
+      id: i.id,
+      qty: i.qty,
+      sellingPrice: i.sellingPrice
+    }));
+    const applyResult = (data) => {
+      setEstimate({ ...emptyEstimate, ...data });
+      setEstimateError('');
+      if (data?.stock) applyCartStock(data.stock);
+    };
+    const failTotals = (err) => {
+      // Never show a misleading LKR 0.00 total — keep the real subtotal and flag the error.
+      setEstimate({ ...emptyEstimate, subtotal: getCartSubtotal(items), total: null });
+      setEstimateError(getApiErrorMessage(err, 'Could not calculate shipping and tax.'));
+    };
+
     setEstimating(true);
     try {
-      const payload = {
-        items: items.map((i) => ({
-          id: i.id,
-          qty: i.qty,
-          sellingPrice: i.sellingPrice
-        })),
+      const data = await storefrontService.estimateCart({
+        items: payloadItems,
         couponCode: code || undefined
-      };
-      const data = await storefrontService.estimateCart(payload);
-      setEstimate(data);
+      });
+      applyResult(data);
       setCouponError('');
       if (code && !data.coupon) {
         clearStoredCouponCode();
         setAppliedCode('');
       }
     } catch (err) {
-      const message = err.response?.data?.message || 'Could not calculate totals';
-      if (code) {
-        setCouponError(message);
-        // Still show totals without the invalid coupon
-        try {
-          const fallback = await storefrontService.estimateCart({
-            items: items.map((i) => ({
-              id: i.id,
-              qty: i.qty,
-              sellingPrice: i.sellingPrice
-            }))
-          });
-          setEstimate(fallback);
-        } catch {
-          setEstimate({
-            ...emptyEstimate,
-            subtotal: getCartSubtotal(items)
-          });
-        }
+      if (code && !isTransientApiError(err)) {
+        // The coupon itself was rejected — drop it and re-estimate without it.
+        setCouponError(getApiErrorMessage(err, 'This coupon could not be applied.'));
         clearStoredCouponCode();
         setAppliedCode('');
+        try {
+          applyResult(await storefrontService.estimateCart({ items: payloadItems }));
+        } catch (fallbackErr) {
+          failTotals(fallbackErr);
+        }
       } else {
-        toast.error(message);
-        setEstimate({
-          ...emptyEstimate,
-          subtotal: getCartSubtotal(items)
-        });
+        failTotals(err);
       }
     } finally {
       setEstimating(false);
     }
   }, []);
 
+  const retryEstimate = () => fetchEstimate(cartRef.current, appliedCode);
+
   useEffect(() => {
     clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
-      fetchEstimate(cart, appliedCode);
+      fetchEstimate(cartRef.current, appliedCode);
     }, 250);
     return () => clearTimeout(debounceRef.current);
-  }, [cart, appliedCode, fetchEstimate]);
+  }, [cartKey, appliedCode, fetchEstimate]);
 
   const handleApplyCoupon = async (e) => {
     e.preventDefault();
@@ -136,7 +143,11 @@ const CustomerCart = () => {
       setCouponInput(code);
       toast.success('Coupon applied');
     } catch (err) {
-      setCouponError(err.response?.data?.message || 'Invalid coupon');
+      setCouponError(
+        isTransientApiError(err)
+          ? getApiErrorMessage(err, 'Could not check the coupon right now. Please try again.')
+          : getApiErrorMessage(err, 'Invalid coupon')
+      );
     } finally {
       setApplyingCoupon(false);
     }
@@ -159,10 +170,21 @@ const CustomerCart = () => {
     toast.success('Moved to cart');
   };
 
+  const overStockItems = cart.filter((i) => {
+    const max = getMaxQty(i);
+    return max != null && i.qty > max;
+  });
+  const outOfStockItems = cart.filter((i) => getMaxQty(i) === 0);
+  const checkoutBlocked = overStockItems.length > 0;
+
   const handleCheckout = () => {
+    if (checkoutBlocked) {
+      toast.error('Some items exceed the available stock. Please adjust quantities first.');
+      return;
+    }
     setCartOpen(false);
     if (!isAuthenticated) {
-      navigate('/customer/login', { state: { from: { pathname: '/customer/checkout' } } });
+      navigate('/customer/login?redirect=%2Fcustomer%2Fcheckout', { state: { from: { pathname: '/customer/checkout' } } });
       return;
     }
     navigate('/customer/checkout');
@@ -207,10 +229,14 @@ const CustomerCart = () => {
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2 space-y-3">
-              {cart.map((item) => (
+              {cart.map((item) => {
+                const maxQty = getMaxQty(item);
+                const atMax = maxQty != null && item.qty >= maxQty;
+                const overStock = maxQty != null && item.qty > maxQty;
+                return (
                 <div
                   key={item.id}
-                  className="bg-white rounded-xl border border-slate-100 shadow-sm p-4 flex gap-4"
+                  className={`bg-white rounded-xl border shadow-sm p-4 flex gap-4 ${overStock ? 'border-rose-200' : 'border-slate-100'}`}
                 >
                   <Link
                     to={`/customer/products/${item.id}`}
@@ -251,8 +277,10 @@ const CustomerCart = () => {
                         <button
                           type="button"
                           onClick={() => updateCartQty(item.id, item.qty + 1)}
-                          className="w-7 h-7 bg-slate-100 rounded-lg text-slate-600 text-sm font-bold hover:bg-slate-200 transition-colors"
+                          disabled={atMax}
+                          className="w-7 h-7 bg-slate-100 rounded-lg text-slate-600 text-sm font-bold hover:bg-slate-200 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-slate-100"
                           aria-label="Increase quantity"
+                          title={atMax ? `Only ${maxQty} in stock` : undefined}
                         >
                           +
                         </button>
@@ -277,9 +305,29 @@ const CustomerCart = () => {
                         </button>
                       </div>
                     </div>
+                    {maxQty === 0 ? (
+                      <p className="mt-2 text-xs font-semibold text-rose-600 flex items-center gap-1">
+                        <AlertTriangle size={12} /> Out of stock — please remove this item.
+                      </p>
+                    ) : overStock ? (
+                      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs font-semibold text-rose-600">
+                        <AlertTriangle size={12} />
+                        <span>Only {maxQty} in stock.</span>
+                        <button
+                          type="button"
+                          onClick={() => updateCartQty(item.id, maxQty)}
+                          className="underline hover:text-rose-700"
+                        >
+                          Set quantity to {maxQty}
+                        </button>
+                      </div>
+                    ) : atMax ? (
+                      <p className="mt-2 text-[11px] font-medium text-amber-600">Maximum available quantity ({maxQty}) reached.</p>
+                    ) : null}
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
 
             <aside className="space-y-4">
@@ -340,25 +388,45 @@ const CustomerCart = () => {
                   <div className="flex justify-between text-slate-600">
                     <span>Shipping</span>
                     <span className="font-semibold">
-                      {estimate.shipping === 0
-                        ? 'Free'
-                        : formatPrice(estimate.shipping, estimate.currency)}
+                      {estimateError
+                        ? '—'
+                        : estimate.shipping === 0
+                          ? 'Free'
+                          : formatPrice(estimate.shipping, estimate.currency)}
                     </span>
                   </div>
                   <div className="flex justify-between text-slate-600">
                     <span>Tax (est.)</span>
-                    <span className="font-semibold">{formatPrice(estimate.tax, estimate.currency)}</span>
+                    <span className="font-semibold">
+                      {estimateError ? '—' : formatPrice(estimate.tax, estimate.currency)}
+                    </span>
                   </div>
                   <div className="flex justify-between items-center pt-2 border-t border-slate-100">
                     <span className="font-extrabold text-slate-800">Total</span>
                     <span className="font-extrabold text-lg text-slate-900 flex items-center gap-1.5">
                       {estimating && <Loader2 size={14} className="animate-spin text-teal-500" />}
-                      {formatPrice(estimate.total, estimate.currency)}
+                      {estimateError || estimate.total == null
+                        ? <span className="text-sm text-slate-500 font-bold">Calculated at checkout</span>
+                        : formatPrice(estimate.total, estimate.currency)}
                     </span>
                   </div>
+                  {estimateError && (
+                    <div className="flex items-start gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-800">
+                      <AlertTriangle size={13} className="shrink-0 mt-0.5" />
+                      <span className="flex-1">{estimateError}</span>
+                      <button
+                        type="button"
+                        onClick={retryEstimate}
+                        disabled={estimating}
+                        className="shrink-0 font-bold text-amber-900 hover:underline flex items-center gap-1 disabled:opacity-50"
+                      >
+                        <RefreshCw size={11} /> Retry
+                      </button>
+                    </div>
+                  )}
                 </div>
 
-                {estimate.shipping > 0 && freeShipRemaining > 0 && (
+                {!estimateError && estimate.shipping > 0 && freeShipRemaining > 0 && (
                   <p className="text-[11px] text-slate-500 bg-slate-50 rounded-lg px-3 py-2 border border-slate-100">
                     Add <strong className="text-teal-700">{formatPrice(freeShipRemaining, estimate.currency)}</strong> more for free shipping
                   </p>
@@ -367,10 +435,18 @@ const CustomerCart = () => {
                   <p key={msg} className="text-[11px] text-teal-700 font-medium">{msg}</p>
                 ))}
 
+                {checkoutBlocked && (
+                  <p className="text-[11px] font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
+                    {outOfStockItems.length > 0
+                      ? 'Remove out-of-stock items to continue.'
+                      : 'Some quantities exceed available stock. Adjust them to continue.'}
+                  </p>
+                )}
                 <button
                   type="button"
                   onClick={handleCheckout}
-                  className="w-full flex items-center justify-center gap-2 py-3 bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold rounded-xl transition-colors"
+                  disabled={checkoutBlocked}
+                  className="w-full flex items-center justify-center gap-2 py-3 bg-teal-600 hover:bg-teal-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-bold rounded-xl transition-colors"
                 >
                   Proceed to Checkout <ArrowRight size={15} />
                 </button>

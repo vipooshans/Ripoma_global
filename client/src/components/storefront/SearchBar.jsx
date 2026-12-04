@@ -52,6 +52,8 @@ const SearchBar = ({
   const [recentSearches, setRecentSearches] = useState([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [suggestError, setSuggestError] = useState(false);
+  const requestSeq = useRef(0);
   const [highlightIndex, setHighlightIndex] = useState(-1);
   const debounceRef = useRef(null);
   const listRef = useRef(null);
@@ -69,21 +71,29 @@ const SearchBar = ({
   ];
 
   const fetchSuggestions = useCallback(async (q) => {
-    if (q.length < 2) {
+    const seq = ++requestSeq.current;
+    if (q.trim().length < 2) {
       setProductSuggestions([]);
       setCategorySuggestions([]);
+      setSuggestError(false);
+      setLoading(false);
       return;
     }
     setLoading(true);
+    setSuggestError(false);
     try {
       const data = await storefrontService.getSearchSuggestions(q);
+      if (seq !== requestSeq.current) return; // a newer keystroke superseded this one
       setProductSuggestions(data.suggestions || []);
       setCategorySuggestions(data.categories || []);
     } catch {
+      if (seq !== requestSeq.current) return;
+      // A failed lookup is NOT "no matches" — show an error instead.
       setProductSuggestions([]);
       setCategorySuggestions([]);
+      setSuggestError(true);
     } finally {
-      setLoading(false);
+      if (seq === requestSeq.current) setLoading(false);
     }
   }, []);
 
@@ -327,7 +337,28 @@ const SearchBar = ({
             </div>
           )}
 
+          {!loading && query.trim().length >= 2 && suggestError && (
+            <div className="px-4 py-4 text-sm text-slate-500 text-center space-y-1">
+              <p>Could not load suggestions right now.</p>
+              <p className="text-xs text-slate-400">
+                Press <strong>Search</strong> to see all results for &ldquo;{query.trim()}&rdquo;, or{' '}
+                <button
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    fetchSuggestions(query);
+                  }}
+                  className="font-bold text-teal-600 hover:underline"
+                >
+                  try again
+                </button>
+                .
+              </p>
+            </div>
+          )}
+
           {!loading &&
+            !suggestError &&
             query.trim().length >= 2 &&
             productSuggestions.length === 0 &&
             categorySuggestions.length === 0 && (

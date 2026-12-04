@@ -12,8 +12,10 @@ import {
   Mail,
   Loader2,
   Send,
-  LogIn
+  LogIn,
+  RefreshCw
 } from 'lucide-react';
+import { getApiErrorMessage } from '../../utils/apiError';
 import { CustomerAuthContext } from '../../context/CustomerAuthContext';
 import CustomerFooter from '../../components/storefront/CustomerFooter';
 import storefrontService from '../../services/storefront.service';
@@ -75,6 +77,8 @@ const CustomerHelp = () => {
   const [faqSearch, setFaqSearch] = useState('');
   const [faqCategory, setFaqCategory] = useState('');
   const [openFaqId, setOpenFaqId] = useState(null);
+  const [faqStatus, setFaqStatus] = useState('loading'); // loading | ready | error
+  const [formErrors, setFormErrors] = useState({});
 
   const [tab, setTab] = useState('contact');
   const [form, setForm] = useState(emptyForm);
@@ -87,12 +91,25 @@ const CustomerHelp = () => {
   const [sendingMsg, setSendingMsg] = useState(false);
   const messagesEndRef = useRef(null);
 
-  useEffect(() => {
+  const loadFaqs = useCallback(() => {
+    setFaqStatus('loading');
     storefrontService
       .getFaqs()
-      .then((data) => setFaqs(data.faqs || []))
-      .catch(() => toast.error('Could not load FAQs'));
+      .then((data) => {
+        setFaqs(data.faqs || []);
+        setFaqStatus('ready');
+      })
+      // Shown inline with a Retry button (no toast — it covered the header buttons).
+      .catch(() => setFaqStatus('error'));
   }, []);
+
+  useEffect(() => {
+    loadFaqs();
+  }, [loadFaqs]);
+
+  useEffect(() => {
+    setFormErrors({});
+  }, [tab]);
 
   useEffect(() => {
     if (customerUser) {
@@ -115,7 +132,7 @@ const CustomerHelp = () => {
       setActiveTicket(data.ticket);
       setTab('chat');
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Could not open ticket');
+      toast.error(getApiErrorMessage(err, 'Could not open ticket'));
     } finally {
       setChatLoading(false);
     }
@@ -183,7 +200,30 @@ const CustomerHelp = () => {
     });
   }, [faqs, faqSearch, faqCategory]);
 
-  const updateField = (key, value) => setForm((f) => ({ ...f, [key]: value }));
+  const updateField = (key, value) => {
+    setForm((f) => ({ ...f, [key]: value }));
+    setFormErrors((e) => (e[key] ? { ...e, [key]: undefined } : e));
+  };
+
+  const validateContactForm = () => {
+    const errs = {};
+    if (!isAuthenticated) {
+      if (!form.guestName.trim()) errs.guestName = 'Please enter your name.';
+      const email = form.guestEmail.trim();
+      if (!email) errs.guestEmail = 'Please enter your email.';
+      else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errs.guestEmail = 'Please enter a valid email address.';
+    }
+    const phone = form.guestPhone.trim();
+    if (phone) {
+      const digits = phone.replace(/\D/g, '');
+      if (!/^\+?[0-9\s()-]+$/.test(phone) || digits.length < 9 || digits.length > 15) {
+        errs.guestPhone = 'Please enter a valid phone number.';
+      }
+    }
+    if (form.subject.trim().length < 3) errs.subject = 'Subject must be at least 3 characters.';
+    if (form.message.trim().length < 10) errs.message = 'Message must be at least 10 characters.';
+    return errs;
+  };
 
   const submitTicket = async (type) => {
     setSubmitting(true);
@@ -215,7 +255,7 @@ const CustomerHelp = () => {
         setSearchParams({ ticket: data.ticket.id });
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Could not submit request');
+      toast.error(getApiErrorMessage(err, 'Could not submit request'));
     } finally {
       setSubmitting(false);
     }
@@ -238,7 +278,7 @@ const CustomerHelp = () => {
       setActiveTicket(data.ticket);
       setChatDraft('');
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Could not send message');
+      toast.error(getApiErrorMessage(err, 'Could not send message'));
     } finally {
       setSendingMsg(false);
     }
@@ -248,43 +288,72 @@ const CustomerHelp = () => {
     const isComplaint = type === 'complaint';
     return (
       <form
+        noValidate
         onSubmit={(e) => {
           e.preventDefault();
+          const errs = validateContactForm();
+          setFormErrors(errs);
+          const first = Object.keys(errs).find((k) => errs[k]);
+          if (first) {
+            // Centre the first invalid field so it is never hidden under the sticky header.
+            const el = e.currentTarget.querySelector(`[name="${first}"]`);
+            el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            el?.focus({ preventScroll: true });
+            return;
+          }
           submitTicket(type);
         }}
         className="space-y-4"
       >
+        <p className="text-[11px] text-slate-400">
+          Fields marked <span className="text-rose-500 font-bold">*</span> are required.
+        </p>
         {!isAuthenticated && (
           <div className="grid sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-slate-600 mb-1">Your name</label>
+              <label className="block text-xs font-bold text-slate-600 mb-1" htmlFor={`${type}-guestName`}>Your name <span className="text-rose-500">*</span></label>
               <input
-                required
+                id={`${type}-guestName`}
+                name="guestName"
+                autoComplete="name"
+                aria-invalid={formErrors.guestName ? 'true' : 'false'}
                 value={form.guestName}
                 onChange={(e) => updateField('guestName', e.target.value)}
-                className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                className={`w-full px-3 py-2.5 text-sm border rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${formErrors.guestName ? 'border-rose-400' : 'border-slate-200'}`}
               />
+              {formErrors.guestName && <p className="text-rose-500 text-xs mt-1 font-semibold">{formErrors.guestName}</p>}
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-600 mb-1">Email</label>
+              <label className="block text-xs font-bold text-slate-600 mb-1" htmlFor={`${type}-guestEmail`}>Email <span className="text-rose-500">*</span></label>
               <input
-                required
+                id={`${type}-guestEmail`}
+                name="guestEmail"
                 type="email"
+                autoComplete="email"
+                aria-invalid={formErrors.guestEmail ? 'true' : 'false'}
                 value={form.guestEmail}
                 onChange={(e) => updateField('guestEmail', e.target.value)}
-                className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                className={`w-full px-3 py-2.5 text-sm border rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${formErrors.guestEmail ? 'border-rose-400' : 'border-slate-200'}`}
               />
+              {formErrors.guestEmail && <p className="text-rose-500 text-xs mt-1 font-semibold">{formErrors.guestEmail}</p>}
             </div>
           </div>
         )}
         <div className="grid sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-bold text-slate-600 mb-1">Phone (optional)</label>
+            <label className="block text-xs font-bold text-slate-600 mb-1" htmlFor={`${type}-guestPhone`}>Phone (optional)</label>
             <input
+              id={`${type}-guestPhone`}
+              name="guestPhone"
+              type="tel"
+              autoComplete="tel"
+              placeholder="+94 77 123 4567"
+              aria-invalid={formErrors.guestPhone ? 'true' : 'false'}
               value={form.guestPhone}
               onChange={(e) => updateField('guestPhone', e.target.value)}
-              className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+              className={`w-full px-3 py-2.5 text-sm border rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${formErrors.guestPhone ? 'border-rose-400' : 'border-slate-200'}`}
             />
+            {formErrors.guestPhone && <p className="text-rose-500 text-xs mt-1 font-semibold">{formErrors.guestPhone}</p>}
           </div>
           <div>
             <label className="block text-xs font-bold text-slate-600 mb-1">Category</label>
@@ -302,21 +371,24 @@ const CustomerHelp = () => {
           </div>
         </div>
         <div>
-          <label className="block text-xs font-bold text-slate-600 mb-1">Subject</label>
+          <label className="block text-xs font-bold text-slate-600 mb-1" htmlFor={`${type}-subject`}>Subject <span className="text-rose-500">*</span></label>
           <input
-            required
-            minLength={3}
+            id={`${type}-subject`}
+            name="subject"
+            aria-invalid={formErrors.subject ? 'true' : 'false'}
             value={form.subject}
             onChange={(e) => updateField('subject', e.target.value)}
             placeholder={isComplaint ? 'Briefly describe the issue' : 'How can we help?'}
-            className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+            className={`w-full px-3 py-2.5 text-sm border rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500/30 ${formErrors.subject ? 'border-rose-400' : 'border-slate-200'}`}
           />
+          {formErrors.subject && <p className="text-rose-500 text-xs mt-1 font-semibold">{formErrors.subject}</p>}
         </div>
         <div>
-          <label className="block text-xs font-bold text-slate-600 mb-1">Message</label>
+          <label className="block text-xs font-bold text-slate-600 mb-1" htmlFor={`${type}-message`}>Message <span className="text-rose-500">*</span></label>
           <textarea
-            required
-            minLength={10}
+            id={`${type}-message`}
+            name="message"
+            aria-invalid={formErrors.message ? 'true' : 'false'}
             rows={5}
             value={form.message}
             onChange={(e) => updateField('message', e.target.value)}
@@ -325,8 +397,9 @@ const CustomerHelp = () => {
                 ? 'Include order number, what went wrong, and any useful details…'
                 : 'Tell us more so we can respond quickly…'
             }
-            className="w-full px-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500/30 resize-y"
+            className={`w-full px-3 py-2.5 text-sm border rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500/30 resize-y ${formErrors.message ? 'border-rose-400' : 'border-slate-200'}`}
           />
+          {formErrors.message && <p className="text-rose-500 text-xs mt-1 font-semibold">{formErrors.message}</p>}
         </div>
         <button
           type="submit"
@@ -388,8 +461,27 @@ const CustomerHelp = () => {
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden divide-y divide-slate-100">
-            {filteredFaqs.length === 0 ? (
-              <p className="px-5 py-8 text-sm text-slate-400 text-center">No FAQs match your search.</p>
+            {faqStatus === 'loading' ? (
+              <p className="px-5 py-8 text-sm text-slate-400 text-center flex items-center justify-center gap-2">
+                <Loader2 size={14} className="animate-spin" /> Loading FAQs…
+              </p>
+            ) : faqStatus === 'error' ? (
+              <div className="px-5 py-8 text-center">
+                <p className="text-sm font-semibold text-slate-600">We couldn&rsquo;t load the FAQs right now.</p>
+                <button
+                  type="button"
+                  onClick={loadFaqs}
+                  className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl border border-slate-200 text-slate-700 hover:border-teal-300 hover:text-teal-700"
+                >
+                  <RefreshCw size={12} /> Retry
+                </button>
+              </div>
+            ) : filteredFaqs.length === 0 ? (
+              <p className="px-5 py-8 text-sm text-slate-400 text-center">
+                {faqs.length === 0
+                  ? 'No FAQs have been published yet. Contact us below and we will help.'
+                  : 'No FAQs match your search.'}
+              </p>
             ) : (
               filteredFaqs.map((faq) => {
                 const open = openFaqId === faq.id;
@@ -418,7 +510,7 @@ const CustomerHelp = () => {
         </section>
 
         {/* Contact / complaint / chat */}
-        <section>
+        <section id="contact-form" className="scroll-mt-24">
           <h2 className="text-lg font-extrabold text-slate-800 mb-3">Get in touch</h2>
           <div className="flex flex-wrap gap-2 mb-5">
             {TABS.map((t) => {

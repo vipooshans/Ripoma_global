@@ -1,7 +1,7 @@
 import React, { useState, useContext } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
-  ShoppingCart, User, Menu, X, ChevronDown, LogOut, Package, Heart
+  ShoppingCart, User, Menu, X, ChevronDown, LogOut, Package, Heart, Search
 } from 'lucide-react';
 import { CustomerAuthContext } from '../../context/CustomerAuthContext';
 import SearchBar from './SearchBar';
@@ -30,6 +30,9 @@ const CustomerNavbar = ({
 
   const isTransparent = variant === 'transparent';
   const isHome = location.pathname === '/customer';
+  // Products and Help already have their own search box — avoid showing two at once.
+  const pageHasOwnSearch = ['/customer/products', '/customer/help'].includes(location.pathname);
+  const headerSearch = showSearch && !pageHasOwnSearch;
 
   const navClass = isTransparent
     ? 'relative z-20 border-b border-white/5 bg-transparent'
@@ -62,13 +65,14 @@ const CustomerNavbar = ({
           />
         </Link>
 
-        {showSearch && (
-          <div className="hidden md:flex flex-1 max-w-xl">
+        {/* Full search field only where there is room for it (≥1280px). */}
+        {headerSearch && (
+          <div className="hidden xl:flex flex-1 min-w-[240px] max-w-xl">
             <SearchBar compact className="w-full" />
           </div>
         )}
 
-        <div className="hidden md:flex items-center gap-6">
+        <div className="hidden md:flex items-center gap-4 lg:gap-6">
           {NAV_LINKS.map((l) => (
             <Link
               key={l.label}
@@ -82,6 +86,16 @@ const CustomerNavbar = ({
         </div>
 
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+          {headerSearch && (
+            <Link
+              to="/customer/products"
+              className={`${iconBtnClass} hidden md:flex xl:hidden`}
+              aria-label="Search products"
+              title="Search products"
+            >
+              <Search size={20} />
+            </Link>
+          )}
           <CustomerNotificationBell iconBtnClass={iconBtnClass} />
 
           <Link
@@ -102,7 +116,7 @@ const CustomerNavbar = ({
             type="button"
             onClick={onCartOpen}
             className={iconBtnClass}
-            aria-label={`Shopping cart, ${cartCount} items`}
+            aria-label={`Shopping cart, ${cartCount} item${cartCount === 1 ? '' : 's'}`}
           >
             <ShoppingCart size={20} />
             {cartCount > 0 && (

@@ -913,7 +913,28 @@ exports.estimateCart = async (req, res) => {
     }
 
     const estimate = computeCartEstimate(items, coupon);
-    return res.status(200).json(estimate);
+
+    // Live stock per line so the cart can cap quantities and block over-stock checkout.
+    const stock = {};
+    const stockIssues = [];
+    await Promise.all(
+      (Array.isArray(items) ? items : []).slice(0, 100).map(async (item) => {
+        if (!item?.id) return;
+        try {
+          const s = await getTotalStockForProduct(item.id);
+          const available = Math.max(0, Number(s?.quantityOnHand) || 0);
+          stock[String(item.id)] = available;
+          const qty = Math.max(1, parseInt(item.qty, 10) || 1);
+          if (qty > available) {
+            stockIssues.push({ id: String(item.id), requested: qty, available });
+          }
+        } catch {
+          /* unknown product id — leave stock unknown */
+        }
+      })
+    );
+
+    return res.status(200).json({ ...estimate, stock, stockIssues });
   } catch (error) {
     console.error('Cart Estimate Error:', error);
     return res.status(500).json({ message: 'Internal server error' });
@@ -994,6 +1015,14 @@ exports.placeOrder = async (req, res) => {
       if (!stock || stock.quantityOnHand <= 0) {
         return res.status(400).json({
           message: `"${product.name}" is out of stock and cannot be ordered.`
+        });
+      }
+      if (qty > stock.quantityOnHand) {
+        return res.status(400).json({
+          code: 'INSUFFICIENT_STOCK',
+          productId: String(product._id),
+          available: stock.quantityOnHand,
+          message: `Only ${stock.quantityOnHand} of "${product.name}" in stock. Please reduce the quantity in your cart.`
         });
       }
 

@@ -24,9 +24,10 @@ const supportLimiter = createRateLimiter({
   message: 'Too many support requests. Please try again later.'
 });
 
+// Generous per-shopper limit: one page view can fire 5-10 storefront calls.
 const storefrontBrowseLimiter = createRateLimiter({
   windowMs: 60 * 1000,
-  max: 120,
+  max: 300,
   keyPrefix: 'sf-browse',
   message: 'Browsing too quickly. Please slow down and try again.'
 });

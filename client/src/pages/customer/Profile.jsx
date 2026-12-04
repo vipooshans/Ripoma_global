@@ -44,6 +44,7 @@ import {
   removeFromWishlist,
   moveWishlistItemToCart
 } from '../../utils/wishlist';
+import { getApiErrorMessage } from '../../utils/apiError';
 
 const TABS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -299,7 +300,7 @@ const CustomerProfile = () => {
       setCustomerUser(res.customer);
       toast.success('Personal info updated');
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to update profile.');
+      toast.error(getApiErrorMessage(err, 'Failed to update profile.'));
     } finally {
       setPersonalSubmitting(false);
     }
@@ -327,7 +328,7 @@ const CustomerProfile = () => {
       setCustomerUser(res.customer);
       toast.success('Addresses saved');
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to save addresses.');
+      toast.error(getApiErrorMessage(err, 'Failed to save addresses.'));
     } finally {
       setAddressSubmitting(false);
     }
@@ -354,7 +355,7 @@ const CustomerProfile = () => {
         navigate('/customer/login');
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Incorrect current password.');
+      toast.error(getApiErrorMessage(err, 'Incorrect current password.'));
     } finally {
       setPasswordSubmitting(false);
     }
@@ -384,7 +385,7 @@ const CustomerProfile = () => {
       await logout();
       navigate('/customer/login');
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Could not sign out all sessions');
+      toast.error(getApiErrorMessage(err, 'Could not sign out all sessions'));
     } finally {
       setSessionBusy(false);
     }
@@ -402,7 +403,7 @@ const CustomerProfile = () => {
       }
       await loadSessions();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Could not revoke session');
+      toast.error(getApiErrorMessage(err, 'Could not revoke session'));
     } finally {
       setSessionBusy(false);
     }
@@ -421,7 +422,7 @@ const CustomerProfile = () => {
       URL.revokeObjectURL(url);
       toast.success('Export downloaded');
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Export failed');
+      toast.error(getApiErrorMessage(err, 'Export failed'));
     } finally {
       setExporting(false);
     }
@@ -439,7 +440,7 @@ const CustomerProfile = () => {
       await logout();
       navigate('/customer');
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Could not delete account');
+      toast.error(getApiErrorMessage(err, 'Could not delete account'));
     } finally {
       setDeleting(false);
     }
@@ -452,7 +453,7 @@ const CustomerProfile = () => {
       setCustomerUser(res.customer);
       toast.success('Notification preferences saved');
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to save preferences.');
+      toast.error(getApiErrorMessage(err, 'Failed to save preferences.'));
     } finally {
       setPrefsSaving(false);
     }
