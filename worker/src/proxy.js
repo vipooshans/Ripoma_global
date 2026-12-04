@@ -346,7 +346,8 @@ export default {
         url.pathname === '/api/storefront/stats' ||
         url.pathname === '/api/storefront/products' ||
         url.pathname.startsWith('/api/storefront/products/') ||
-        url.pathname === '/api/storefront/search-suggestions');
+        url.pathname === '/api/storefront/search-suggestions' ||
+        url.pathname === '/api/storefront/faqs');
 
     const cache = typeof caches !== 'undefined' && caches.default ? caches.default : null;
     const cacheKey = cache && isPublicStorefrontGet ? normalizeCacheKey(url) : null;
@@ -534,6 +535,24 @@ export default {
         headers.set('X-Ripoma-429-Source', isAuth ? 'auth-rate-limit' : 'backend-rate-limit');
       }
       return withCors(new Response(upstream.body, { status: 429, headers }), origin, env, requestId);
+    }
+
+    // ── 7b. Edge-cache successful public storefront GETs served by the backend
+    //      (FAQs, reviews, D1 fallbacks) so repeat views don't consume rate-limit quota.
+    if (cache && cacheKey && request.method === 'GET' && upstream.status === 200) {
+      try {
+        const body = await upstream.arrayBuffer();
+        const headers = new Headers(upstream.headers);
+        headers.delete('Set-Cookie');
+        const sMaxAge = url.pathname === '/api/storefront/faqs' ? 300 : 60;
+        headers.set('Cache-Control', `public, max-age=15, s-maxage=${sMaxAge}`);
+        const fresh = new Response(body, { status: 200, headers });
+        const putPromise = cache.put(cacheKey, fresh.clone()).catch(() => {});
+        if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(putPromise);
+        return withCors(fresh, origin, env, requestId);
+      } catch (cacheErr) {
+        console.warn('[gateway] edge cache put error:', cacheErr);
+      }
     }
 
     // ── 8. Active Edge Cache Invalidation on Mutations ──────────────────────

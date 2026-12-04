@@ -154,9 +154,10 @@ const ProductCard = ({ product, onAddToCart, view = 'grid' }) => {
           <p className="hidden sm:block text-xs text-slate-500 mt-1 line-clamp-2">{product.description}</p>
         )}
         <p className="hidden sm:block text-xs text-slate-400 mt-1 font-mono">SKU: {product.sku}</p>
-        <div className="flex items-center justify-between gap-2 mt-2.5 sm:mt-3">
+        {/* Wraps the Add button below the price on narrow cards instead of truncating the price */}
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 mt-2.5 sm:mt-3">
           <div className="min-w-0">
-            <p className="text-base sm:text-lg font-extrabold text-slate-900 truncate">{formatPrice(product.sellingPrice, product.currency)}</p>
+            <p className="text-base xl:text-lg font-extrabold text-slate-900 whitespace-nowrap">{formatPrice(product.sellingPrice, product.currency)}</p>
             <p className="text-[10px] text-slate-400 font-medium">per {product.unit}</p>
           </div>
           <button

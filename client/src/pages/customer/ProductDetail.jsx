@@ -13,6 +13,7 @@ import {
   Home, ChevronRight, Package, ShoppingCart, ShieldCheck, Heart,
   Loader2, ArrowLeft, Star, Minus, Plus, Truck, ChevronDown, BadgeCheck, Trash2
 } from 'lucide-react';
+import { getApiErrorMessage } from '../../utils/apiError';
 
 const CustomerProductDetail = () => {
   const { id } = useParams();
@@ -25,6 +26,7 @@ const CustomerProductDetail = () => {
   const [reviewSummary, setReviewSummary] = useState({ average: 0, count: 0 });
   const [distribution, setDistribution] = useState({ 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 });
   const [reviews, setReviews] = useState([]);
+  const [reviewsError, setReviewsError] = useState(false);
   const [myReview, setMyReview] = useState(null);
   const [editingReview, setEditingReview] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -38,6 +40,7 @@ const CustomerProductDetail = () => {
 
   const loadReviews = async (productId) => {
     try {
+      setReviewsError(false);
       const data = await storefrontService.getProductReviews(productId);
       setReviews(data.reviews || []);
       if (data.summary) setReviewSummary(data.summary);
@@ -52,7 +55,8 @@ const CustomerProductDetail = () => {
         setEditingReview(false);
       }
     } catch {
-      /* ignore */
+      // A failed request is not the same as "no reviews" — show an error with Retry.
+      setReviewsError(true);
     }
   };
 
@@ -146,7 +150,7 @@ const CustomerProductDetail = () => {
       const detail = await storefrontService.getProductDetail(id);
       setReviewSummary(detail.reviewSummary || { average: 0, count: 0 });
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to submit review.');
+      toast.error(getApiErrorMessage(err, 'Failed to submit review.'));
     } finally {
       setSubmittingReview(false);
     }
@@ -165,7 +169,7 @@ const CustomerProductDetail = () => {
       const detail = await storefrontService.getProductDetail(id);
       setReviewSummary(detail.reviewSummary || { average: 0, count: 0 });
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to delete review.');
+      toast.error(getApiErrorMessage(err, 'Failed to delete review.'));
     } finally {
       setSubmittingReview(false);
     }
@@ -287,7 +291,9 @@ const CustomerProductDetail = () => {
               <span className="text-xs text-slate-500 font-medium">
                 {reviewSummary.count > 0
                   ? `${reviewSummary.average} (${reviewSummary.count} review${reviewSummary.count !== 1 ? 's' : ''})`
-                  : 'No reviews yet'}
+                  : reviewsError
+                    ? 'Reviews unavailable'
+                    : 'No reviews yet'}
               </span>
             </a>
 
@@ -460,7 +466,9 @@ const CustomerProductDetail = () => {
                 <span className="text-xs text-slate-500">
                   {reviewSummary.count > 0
                     ? `${reviewSummary.average} average · ${reviewSummary.count} review${reviewSummary.count !== 1 ? 's' : ''}`
-                    : 'No reviews yet'}
+                    : reviewsError
+                      ? 'Reviews unavailable'
+                      : 'No reviews yet'}
                 </span>
               </div>
             </div>
@@ -506,6 +514,17 @@ const CustomerProductDetail = () => {
                   </div>
                 </div>
               ))}
+            </div>
+          ) : reviewsError ? (
+            <div className="mb-8 flex flex-wrap items-center gap-3 text-sm text-slate-500">
+              <span>We couldn&rsquo;t load reviews right now.</span>
+              <button
+                type="button"
+                onClick={() => loadReviews(product.id)}
+                className="text-xs font-bold text-teal-600 hover:underline"
+              >
+                Retry
+              </button>
             </div>
           ) : (
             <p className="text-sm text-slate-400 mb-8">No reviews yet. Be the first to share your experience.</p>

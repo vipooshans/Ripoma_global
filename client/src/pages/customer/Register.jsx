@@ -7,6 +7,7 @@ import toast from 'react-hot-toast';
 import customerAuthService from '../../services/customerAuth.service';
 import { CustomerAuthContext } from '../../context/CustomerAuthContext';
 import GoogleSignInButton from '../../components/customer/GoogleSignInButton';
+import { getApiErrorMessage } from '../../utils/apiError';
 import {
   User,
   Mail,
@@ -27,12 +28,33 @@ import {
 } from 'lucide-react';
 
 // ─── Schemas ──────────────────────────────────────────────────────────────────
+// Letters in any script (Sinhala, Tamil, Latin…), plus spaces, apostrophes, hyphens and dots.
+const NAME_RE = /^[\p{L}\p{M}][\p{L}\p{M}' .\-]*$/u;
+const nameField = (label) =>
+  z
+    .string()
+    .trim()
+    .min(1, `${label} is required`)
+    .max(50, `${label} must be 50 characters or fewer`)
+    .regex(NAME_RE, `${label} may contain letters only`);
+
 const step1Schema = z
   .object({
-    firstName: z.string().min(1, 'First name is required').trim(),
-    lastName: z.string().min(1, 'Last name is required').trim(),
-    email: z.string().min(1, 'Email is required').email('Invalid email address'),
-    phone: z.string().optional(),
+    firstName: nameField('First name'),
+    lastName: nameField('Last name'),
+    email: z.string().trim().min(1, 'Email is required').email('Invalid email address'),
+    phone: z
+      .string()
+      .trim()
+      .optional()
+      .refine(
+        (v) => {
+          if (!v) return true;
+          const digits = v.replace(/\D/g, '');
+          return /^\+?[0-9\s()-]+$/.test(v) && digits.length >= 9 && digits.length <= 15;
+        },
+        { message: 'Enter a valid phone number, e.g. +94 77 123 4567' }
+      ),
     password: z
       .string()
       .min(8, 'Password must be at least 8 characters')
@@ -150,7 +172,7 @@ const CustomerRegister = () => {
         toast.success('Welcome! Your account is ready.');
         navigate('/customer/profile', { replace: true });
       } catch (err) {
-        toast.error(err.message || 'Google sign-in failed.');
+        toast.error(getApiErrorMessage(err, 'Google sign-in failed. Please try again.'));
       } finally {
         setGoogleSubmitting(false);
       }
@@ -205,14 +227,14 @@ const CustomerRegister = () => {
       toast.success('Account created! Please verify your email.');
       setStep(3);
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Registration failed. Please try again.');
+      toast.error(getApiErrorMessage(err, 'Registration failed. Please try again.'));
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="relative flex items-center justify-center min-h-screen bg-slate-950 px-3 sm:px-4 py-6 sm:py-10 overflow-hidden">
+    <div className="relative flex items-center justify-center min-h-screen bg-slate-950 px-3 sm:px-4 py-6 sm:py-10 overflow-clip">
       {/* Ambient background */}
       <div className="absolute inset-0 auth-grid-overlay" />
       <div className="absolute -top-40 -right-40 w-[34rem] h-[34rem] bg-teal-500/20 rounded-full blur-[120px] animate-auth-blob" />
@@ -220,24 +242,30 @@ const CustomerRegister = () => {
       <div className="absolute top-1/4 left-1/3 w-72 h-72 bg-cyan-500/10 rounded-full blur-[100px] animate-auth-blob" />
 
       <div className="relative w-full max-w-5xl animate-auth-fade-up">
+        <Link
+          to="/customer"
+          className="inline-flex items-center gap-1.5 mb-3 text-xs font-bold text-slate-400 hover:text-teal-300 transition-colors"
+        >
+          <ArrowLeft size={14} /> Back to store
+        </Link>
         {/* Gradient border wrapper */}
         <div className="rounded-3xl p-[1px] bg-gradient-to-br from-teal-400/40 via-slate-700/40 to-emerald-400/30 shadow-2xl shadow-black/40">
-          <div className="rounded-3xl bg-white overflow-hidden flex flex-col md:flex-row">
+          <div className="rounded-3xl bg-white overflow-clip flex flex-col md:flex-row">
 
             {/* ── Left Brand Panel ── */}
-            <div className="md:w-[42%] relative overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-teal-950 text-white p-6 sm:p-8 lg:p-10 flex flex-col justify-between">
+            <div className="md:w-[42%] min-w-0 relative overflow-clip bg-gradient-to-br from-slate-950 via-slate-900 to-teal-950 text-white p-6 sm:p-8 lg:p-10 flex flex-col justify-between">
               <div className="absolute inset-0 auth-grid-overlay opacity-60" />
               <div className="absolute -top-24 -right-24 w-72 h-72 bg-teal-500/20 rounded-full blur-3xl animate-auth-blob" />
               <div className="absolute -bottom-20 -left-16 w-64 h-64 bg-emerald-400/15 rounded-full blur-3xl animate-auth-blob-slow" />
 
               {/* Logo */}
-              <div className="relative z-10">
+              <Link to="/customer" className="relative z-10 inline-block w-fit" aria-label="RIPOMA GLOBAL store home">
                 <img
                   src="/logo-white.svg"
                   alt="RIPOMA GLOBAL TRADING (PVT) LTD"
                   className="h-16 w-auto -ml-2"
                 />
-              </div>
+              </Link>
 
               {/* Center content */}
               <div className="my-6 md:my-0 relative z-10">
@@ -279,7 +307,7 @@ const CustomerRegister = () => {
 
               {/* Footer */}
               <div className="relative z-10 flex items-center justify-between text-[11px] text-slate-500">
-                <span>© {new Date().getFullYear()} RIPOMA GLOBAL Inc.</span>
+                <span>© {new Date().getFullYear()} RIPOMA GLOBAL TRADING (PVT) LTD</span>
                 <span className="inline-flex items-center gap-1 text-teal-400/80">
                   <ShieldCheck size={12} />
                   256-bit encrypted
@@ -288,7 +316,7 @@ const CustomerRegister = () => {
             </div>
 
             {/* ── Right Form Panel ── */}
-            <div className="md:w-[58%] p-6 sm:p-8 lg:p-12 flex flex-col justify-center bg-white">
+            <div className="md:w-[58%] min-w-0 p-6 sm:p-8 lg:p-12 flex flex-col justify-center bg-white">
               <div className="w-full max-w-lg mx-auto">
                 <StepIndicator currentStep={step} />
 
@@ -319,64 +347,71 @@ const CustomerRegister = () => {
                       </div>
                     </div>
 
-                    <form onSubmit={handle1(onStep1Submit)} className="space-y-4">
-                      <div className="grid grid-cols-2 gap-4">
-                        <div className="group">
-                          <label className="auth-label">First Name</label>
-                          <input id="reg-firstname" type="text" className={`auth-input ${err1.firstName ? 'border-rose-400' : ''}`} placeholder="John" {...reg1('firstName')} />
+                    <form onSubmit={handle1(onStep1Submit)} className="space-y-4" noValidate>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="group min-w-0">
+                          <label className="auth-label" htmlFor="reg-firstname">First Name</label>
+                          <input id="reg-firstname" type="text" autoComplete="given-name" maxLength={50} aria-invalid={err1.firstName ? 'true' : 'false'} className={`auth-input ${err1.firstName ? '!border-rose-400' : ''}`} placeholder="John" {...reg1('firstName')} />
                           {err1.firstName && <p className="text-rose-500 text-xs mt-1.5 font-semibold">{err1.firstName.message}</p>}
                         </div>
 
-                        <div className="group">
-                          <label className="auth-label">Last Name</label>
-                          <input id="reg-lastname" type="text" className={`auth-input ${err1.lastName ? 'border-rose-400' : ''}`} placeholder="Doe" {...reg1('lastName')} />
+                        <div className="group min-w-0">
+                          <label className="auth-label" htmlFor="reg-lastname">Last Name</label>
+                          <input id="reg-lastname" type="text" autoComplete="family-name" maxLength={50} aria-invalid={err1.lastName ? 'true' : 'false'} className={`auth-input ${err1.lastName ? '!border-rose-400' : ''}`} placeholder="Doe" {...reg1('lastName')} />
                           {err1.lastName && <p className="text-rose-500 text-xs mt-1.5 font-semibold">{err1.lastName.message}</p>}
                         </div>
                       </div>
 
                       <div className="group">
-                        <label className="auth-label">
+                        <label className="auth-label" htmlFor="reg-email">
                           <span className="inline-flex items-center gap-1.5">
                             <Mail size={12} className="text-teal-500" />
                             Email Address
                           </span>
                         </label>
-                        <input id="reg-email" type="email" className={`auth-input ${err1.email ? 'border-rose-400' : ''}`} placeholder="you@example.com" {...reg1('email')} />
+                        <input id="reg-email" type="email" autoComplete="email" aria-invalid={err1.email ? 'true' : 'false'} className={`auth-input ${err1.email ? '!border-rose-400' : ''}`} placeholder="you@example.com" {...reg1('email')} />
                         {err1.email && <p className="text-rose-500 text-xs mt-1.5 font-semibold">{err1.email.message}</p>}
                       </div>
 
                       <div className="group">
-                        <label className="auth-label">Phone Number <span className="text-slate-400 font-medium normal-case tracking-normal">(optional)</span></label>
-                        <input id="reg-phone" type="tel" className="auth-input" placeholder="+1 (555) 000-0000" {...reg1('phone')} />
+                        <label className="auth-label" htmlFor="reg-phone">Phone Number <span className="text-slate-400 font-medium normal-case tracking-normal">(optional)</span></label>
+                        <input id="reg-phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} aria-invalid={err1.phone ? 'true' : 'false'} className={`auth-input ${err1.phone ? '!border-rose-400' : ''}`} placeholder="+94 77 123 4567" {...reg1('phone')} />
+                        {err1.phone && <p className="text-rose-500 text-xs mt-1.5 font-semibold">{err1.phone.message}</p>}
                       </div>
 
-                      <div className="grid grid-cols-2 gap-4">
-                        <div className="group">
-                          <label className="auth-label">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="group min-w-0">
+                          <label className="auth-label" htmlFor="reg-password">
                             <span className="inline-flex items-center gap-1.5">
                               <Lock size={12} className="text-teal-500" />
                               Password
                             </span>
                           </label>
                           <div className="relative">
-                            <input id="reg-password" type={showPassword ? 'text' : 'password'} className={`auth-input pr-9 ${err1.password ? 'border-rose-400' : ''}`} placeholder="Min. 8 characters" {...reg1('password')} />
-                            <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-teal-600 transition-colors">
+                            <input id="reg-password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" aria-describedby="reg-password-hint" aria-invalid={err1.password ? 'true' : 'false'} className={`auth-input pr-9 ${err1.password ? '!border-rose-400' : ''}`} placeholder="8+ chars, letter & number" {...reg1('password')} />
+                            <button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-teal-600 transition-colors">
                               {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                             </button>
                           </div>
-                          {err1.password && <p className="text-rose-500 text-xs mt-1.5 font-semibold">{err1.password.message}</p>}
+                          {err1.password ? (
+                            <p className="text-rose-500 text-xs mt-1.5 font-semibold">{err1.password.message}</p>
+                          ) : (
+                            <p id="reg-password-hint" className="text-slate-400 text-[11px] mt-1.5">
+                              At least 8 characters, including a letter and a number.
+                            </p>
+                          )}
                         </div>
 
-                        <div className="group">
-                          <label className="auth-label">
+                        <div className="group min-w-0">
+                          <label className="auth-label" htmlFor="reg-confirm">
                             <span className="inline-flex items-center gap-1.5">
                               <Lock size={12} className="text-teal-500" />
                               Confirm Password
                             </span>
                           </label>
                           <div className="relative">
-                            <input id="reg-confirm" type={showConfirm ? 'text' : 'password'} className={`auth-input pr-9 ${err1.confirmPassword ? 'border-rose-400' : ''}`} placeholder="Repeat password" {...reg1('confirmPassword')} />
-                            <button type="button" onClick={() => setShowConfirm(!showConfirm)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-teal-600 transition-colors">
+                            <input id="reg-confirm" type={showConfirm ? 'text' : 'password'} autoComplete="new-password" aria-invalid={err1.confirmPassword ? 'true' : 'false'} className={`auth-input pr-9 ${err1.confirmPassword ? '!border-rose-400' : ''}`} placeholder="Repeat password" {...reg1('confirmPassword')} />
+                            <button type="button" aria-label={showConfirm ? 'Hide password' : 'Show password'} onClick={() => setShowConfirm(!showConfirm)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-teal-600 transition-colors">
                               {showConfirm ? <EyeOff size={15} /> : <Eye size={15} />}
                             </button>
                           </div>
@@ -407,7 +442,7 @@ const CustomerRegister = () => {
                       <p className="text-slate-500 text-sm mt-1.5">Optional — you can update these later in your profile.</p>
                     </div>
 
-                    <form onSubmit={handle2(onStep2Submit)} className="space-y-4">
+                    <form onSubmit={handle2(onStep2Submit)} className="space-y-4" noValidate>
                       <div className="group">
                         <label className="auth-label">Company Name <span className="text-slate-400 font-medium normal-case tracking-normal">(optional)</span></label>
                         <input id="reg-company" type="text" className="auth-input" placeholder="Acme Corp Ltd." {...reg2('companyName')} />

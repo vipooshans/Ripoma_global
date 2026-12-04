@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { API_BASE_URL } from '../config/apiBase.js';
+import { getFriendlyStatusMessage } from '../utils/apiError.js';
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -65,6 +66,26 @@ export const isPublicStorefrontUrl = (url = '') => {
     path.includes('/storefront/search-suggestions') ||
     path.includes('/customer-auth/legal')
   );
+};
+
+/** Read-only storefront calls that are safe to retry once after a short 429 back-off. */
+const isRetryableOn429 = (config = {}) => {
+  const method = String(config.method || 'get').toLowerCase();
+  const url = String(config.url || '');
+  if (method === 'get') {
+    return url.includes('/storefront/') && !url.includes('/notifications') && !url.includes('/invoice');
+  }
+  return method === 'post' && (url.includes('/storefront/cart/estimate') || url.includes('/storefront/coupons/validate'));
+};
+
+/** Replace Axios' raw "Request failed with status code N" with customer-friendly text. */
+const humanizeError = (error) => {
+  const friendly = getFriendlyStatusMessage(error);
+  if (friendly) {
+    error.rawMessage = error.message;
+    error.message = friendly;
+  }
+  return error;
 };
 
 export const isAuthRefreshRequest = (url = '') =>
@@ -303,7 +324,7 @@ api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
-    if (!originalRequest) return Promise.reject(error);
+    if (!originalRequest) return Promise.reject(humanizeError(error));
 
     // 1. HTTP 429 Too Many Requests handling — NO RETRY by default to prevent cascade loops
     if (error.response?.status === 429) {
@@ -324,9 +345,12 @@ api.interceptors.response.use(
         `[Ripoma API 429] Source: ${ripoma429Source}${isHtmlChallenge ? ' (Cloudflare Challenge Page)' : ''} | Route: ${originalRequest.url || ''}`
       );
 
-      // Only retry if caller explicitly opted in (e.g. idempotent background sync), max 1 retry
+      // Retry once for read-only storefront calls (or when the caller opted in),
+      // but only when the server asks us to wait a short time.
+      const retryAfterSec = parseInt(error.response.headers?.['retry-after'], 10);
+      const shortWait = isNaN(retryAfterSec) || retryAfterSec <= 10;
       if (
-        originalRequest._explicitRetryOn429 &&
+        (originalRequest._explicitRetryOn429 || (isRetryableOn429(originalRequest) && shortWait)) &&
         (originalRequest._explicitRetryCount || 0) < 1 &&
         !isAuthRefreshRequest(originalRequest.url) &&
         !isHtmlChallenge
@@ -343,7 +367,7 @@ api.interceptors.response.use(
       }
 
       // Default: reject immediately without retrying
-      return Promise.reject(error);
+      return Promise.reject(humanizeError(error));
     }
 
     // 2. Token refresh handling on 401 Unauthorized
@@ -362,7 +386,7 @@ api.interceptors.response.use(
       isAuthRefreshRequest(originalRequest.url) ||
       isPublicStorefrontUrl(originalRequest.url)
     ) {
-      return Promise.reject(error);
+      return Promise.reject(humanizeError(error));
     }
 
     const isCustomer =

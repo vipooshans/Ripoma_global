@@ -14,8 +14,10 @@ import { formatPrice } from '../../utils/formatPrice';
 import {
   clearCart,
   clearStoredCouponCode,
-  getStoredCouponCode
+  getStoredCouponCode,
+  applyCartStock
 } from '../../utils/cart';
+import { getApiErrorMessage } from '../../utils/apiError';
 
 const STEPS = [
   { id: 1, label: 'Shipping' },
@@ -175,7 +177,7 @@ const CustomerCheckout = () => {
   if (!isAuthenticated) {
     return (
       <Navigate
-        to="/customer/login"
+        to="/customer/login?redirect=%2Fcustomer%2Fcheckout"
         replace
         state={{ from: { pathname: '/customer/checkout' } }}
       />
@@ -273,7 +275,12 @@ const CustomerCheckout = () => {
       navigate(`/customer/orders/${data.order.id}`, { state: { justPlaced: true } });
     } catch (err) {
       if (waTab && !waTab.closed) waTab.close();
-      toast.error(err.response?.data?.message || 'Could not place order');
+      const errData = err.response?.data;
+      if (errData?.code === 'INSUFFICIENT_STOCK' && errData.productId) {
+        // Record the real stock on the cart line so the cart caps it and shows a warning.
+        applyCartStock({ [errData.productId]: errData.available });
+      }
+      toast.error(getApiErrorMessage(err, 'Could not place order'));
     } finally {
       setSubmitting(false);
     }

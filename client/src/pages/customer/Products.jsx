@@ -4,7 +4,7 @@ import toast from 'react-hot-toast';
 import storefrontService from '../../services/storefront.service';
 import { useStorefront } from '../../components/storefront/CustomerStorefrontLayout';
 import ProductCard from '../../components/storefront/ProductCard';
-import ProductFiltersPanel from '../../components/storefront/ProductFiltersPanel';
+import ProductFiltersPanel, { validatePriceRange } from '../../components/storefront/ProductFiltersPanel';
 import SearchBar from '../../components/storefront/SearchBar';
 import CustomerFooter from '../../components/storefront/CustomerFooter';
 import { findStorefrontCategory } from '../../utils/categoryUtils';
@@ -30,8 +30,12 @@ const CustomerProducts = () => {
   const category = searchParams.get('category') || '';
   const sort = searchParams.get('sort') || 'newest';
   const brand = searchParams.get('brand') || '';
-  const minPrice = searchParams.get('minPrice') || '';
-  const maxPrice = searchParams.get('maxPrice') || '';
+  // Ignore invalid price params (negative, non-numeric, or min > max — e.g. from a hand-edited URL).
+  const rawMin = searchParams.get('minPrice') || '';
+  const rawMax = searchParams.get('maxPrice') || '';
+  const priceValid = !validatePriceRange(rawMin, rawMax);
+  const minPrice = priceValid ? rawMin : '';
+  const maxPrice = priceValid ? rawMax : '';
   const availability = searchParams.get('availability') || '';
   const page = parseInt(searchParams.get('page') || '1');
   const viewParam = searchParams.get('view');
@@ -291,9 +295,11 @@ const CustomerProducts = () => {
               <Package size={56} className="mx-auto mb-4 text-slate-200" />
               <p className="font-bold text-slate-600 text-lg">No products found</p>
               <p className="text-sm mt-1 max-w-sm mx-auto">
-                {search
-                  ? `Nothing matched "${search}". Try different keywords or clear filters.`
-                  : 'Try adjusting your search or filters'}
+                {search && (category || brand || minPrice || maxPrice || availability)
+                  ? `No products match "${search}" with the current filters. Try removing a filter.`
+                  : search
+                    ? `Nothing matched "${search}". Try different keywords.`
+                    : 'Try adjusting your filters.'}
               </p>
               <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
                 {hasActiveFilters && (

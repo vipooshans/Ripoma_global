@@ -6,6 +6,7 @@ import * as z from 'zod';
 import toast from 'react-hot-toast';
 import customerAuthService from '../../services/customerAuth.service';
 import { Mail, ArrowLeft, CheckCircle2 } from 'lucide-react';
+import { getApiErrorMessage } from '../../utils/apiError';
 
 const schema = z.object({
   email: z.string().min(1, 'Email is required').email('Invalid email address')
@@ -28,7 +29,7 @@ const CustomerForgotPassword = () => {
       setSuccess(true);
       toast.success('Reset link triggered!');
     } catch (err) {
-      toast.error(err.response?.data?.message || 'An error occurred. Please try again.');
+      toast.error(getApiErrorMessage(err, 'An error occurred. Please try again.'));
     } finally {
       setSubmitting(false);
     }

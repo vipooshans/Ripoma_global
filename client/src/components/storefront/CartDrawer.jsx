@@ -3,13 +3,17 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ShoppingCart, Package, X, ArrowRight } from 'lucide-react';
 import { CustomerAuthContext } from '../../context/CustomerAuthContext';
 import { formatPrice } from '../../utils/formatPrice';
-import { getCartSubtotal } from '../../utils/cart';
+import { getCartSubtotal, getMaxQty } from '../../utils/cart';
 
 const CartDrawer = ({ open, onClose, cart, onRemove, onUpdateQty }) => {
   const navigate = useNavigate();
   const { isAuthenticated } = useContext(CustomerAuthContext);
   const closeButtonRef = useRef(null);
   const subtotal = getCartSubtotal(cart);
+  const hasStockIssue = cart.some((i) => {
+    const max = getMaxQty(i);
+    return max != null && i.qty > max;
+  });
 
   const handleClose = useCallback(() => {
     if (closeButtonRef.current?.contains(document.activeElement)) {
@@ -44,7 +48,7 @@ const CartDrawer = ({ open, onClose, cart, onRemove, onUpdateQty }) => {
     if (isAuthenticated) {
       navigate('/customer/checkout');
     } else {
-      navigate('/customer/login', { state: { from: { pathname: '/customer/checkout' } } });
+      navigate('/customer/login?redirect=%2Fcustomer%2Fcheckout', { state: { from: { pathname: '/customer/checkout' } } });
     }
   };
 
@@ -92,7 +96,11 @@ const CartDrawer = ({ open, onClose, cart, onRemove, onUpdateQty }) => {
           </div>
         ) : (
           <div className="flex-1 overflow-y-auto p-4 space-y-3">
-            {cart.map((item) => (
+            {cart.map((item) => {
+              const maxQty = getMaxQty(item);
+              const atMax = maxQty != null && item.qty >= maxQty;
+              const overStock = maxQty != null && item.qty > maxQty;
+              return (
               <div key={item.id} className="flex gap-3 p-3 bg-slate-50 rounded-xl border border-slate-100">
                 <div className="w-14 h-14 bg-white rounded-lg flex items-center justify-center text-slate-300 shrink-0 border border-slate-100">
                   {item.images?.[0] ? (
@@ -117,7 +125,9 @@ const CartDrawer = ({ open, onClose, cart, onRemove, onUpdateQty }) => {
                     <button
                       type="button"
                       onClick={() => onUpdateQty(item.id, item.qty + 1)}
-                      className="w-6 h-6 bg-slate-200 rounded text-slate-600 text-xs font-bold flex items-center justify-center hover:bg-slate-300 transition-colors"
+                      disabled={atMax}
+                      title={atMax ? `Only ${maxQty} in stock` : undefined}
+                      className="w-6 h-6 bg-slate-200 rounded text-slate-600 text-xs font-bold flex items-center justify-center hover:bg-slate-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-slate-200"
                       aria-label="Increase quantity"
                     >
                       +
@@ -130,9 +140,20 @@ const CartDrawer = ({ open, onClose, cart, onRemove, onUpdateQty }) => {
                       Remove
                     </button>
                   </div>
+                  {overStock ? (
+                    <p className="mt-1.5 text-[11px] font-semibold text-rose-600">
+                      Only {maxQty} in stock —{' '}
+                      <button type="button" className="underline" onClick={() => onUpdateQty(item.id, maxQty)}>
+                        set to {maxQty}
+                      </button>
+                    </p>
+                  ) : atMax ? (
+                    <p className="mt-1.5 text-[11px] font-medium text-amber-600">Only {maxQty} in stock</p>
+                  ) : null}
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
 
@@ -152,10 +173,14 @@ const CartDrawer = ({ open, onClose, cart, onRemove, onUpdateQty }) => {
             >
               View cart
             </button>
+            {hasStockIssue && (
+              <p className="text-[11px] font-semibold text-rose-600">Adjust quantities that exceed stock to check out.</p>
+            )}
             <button
               type="button"
               onClick={handleCheckout}
-              className="w-full py-3 text-sm font-bold rounded-xl bg-teal-600 hover:bg-teal-700 text-white transition-colors flex items-center justify-center gap-2"
+              disabled={hasStockIssue}
+              className="w-full py-3 text-sm font-bold rounded-xl bg-teal-600 hover:bg-teal-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white transition-colors flex items-center justify-center gap-2"
             >
               <span>Checkout</span>
               <ArrowRight size={16} />

@@ -35,6 +35,10 @@ const trustForwardedClientIp = (req) => {
   if (secret) return req?.headers?.['x-ripoma-proxy-secret'] === secret;
   const cfIp = req?.headers?.['cf-connecting-ip'];
   // No secret configured: only trust it when the request clearly came through a Worker.
+  // Cloudflare stamps every Worker subrequest with a `CF-Worker` header that the Worker
+  // itself cannot remove, and Worker egress IPs are not only IPv6 — without this check
+  // every shopper ended up in the Worker's single egress-IP bucket (HTTP 429 storms).
+  if (req?.headers?.['cf-worker']) return true;
   return !cfIp || isWorkerEgressIp(cfIp);
 };
 

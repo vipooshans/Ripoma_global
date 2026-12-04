@@ -24,7 +24,7 @@ const CustomerFooter = () => (
           <ul className="space-y-2">
             {[
               { label: 'Browse Catalog', href: '/customer/products' },
-              { label: 'Featured Items', href: '/customer/products' },
+              { label: 'Featured Items', href: '/customer#featured' },
               { label: 'New Arrivals', href: '/customer/products?sort=newest' },
               { label: 'Categories', href: '/customer/categories' }
             ].map((l) => (
@@ -56,7 +56,7 @@ const CustomerFooter = () => (
           <h4 className="text-xs font-bold text-white uppercase tracking-widest mb-4">Contact</h4>
           <ul className="space-y-2 text-xs">
             <li>
-              <Link to="/customer/help" className="hover:text-teal-400 transition-colors">
+              <Link to="/customer/help#contact-form" className="hover:text-teal-400 transition-colors">
                 Contact form
               </Link>
             </li>
@@ -72,7 +72,7 @@ const CustomerFooter = () => (
       </div>
 
       <div className="border-t border-slate-800 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3">
-        <p className="text-xs">© {new Date().getFullYear()} RIPOMA GLOBAL Inc. All rights reserved.</p>
+        <p className="text-xs">© {new Date().getFullYear()} RIPOMA GLOBAL TRADING (PVT) LTD. All rights reserved.</p>
         <div className="flex flex-wrap items-center justify-center gap-4 text-xs">
           <Link to="/customer/privacy" className="hover:text-teal-400 transition-colors">
             Privacy

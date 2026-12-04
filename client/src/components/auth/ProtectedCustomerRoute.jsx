@@ -20,7 +20,11 @@ const ProtectedCustomerRoute = ({ children }) => {
   return isAuthenticated ? (
     children
   ) : (
-    <Navigate to="/customer/login" state={{ from: location }} replace />
+    <Navigate
+      to={`/customer/login?redirect=${encodeURIComponent(location.pathname)}`}
+      state={{ from: location }}
+      replace
+    />
   );
 };
 

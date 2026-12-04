@@ -179,6 +179,21 @@ exports.register = async (req, res) => {
       });
     }
 
+    // Names: letters (any script), spaces, apostrophes, hyphens and dots only.
+    const NAME_RE = /^[\p{L}\p{M}][\p{L}\p{M}' .\-]{0,49}$/u;
+    if (!NAME_RE.test(String(firstName).trim()) || !NAME_RE.test(String(lastName).trim())) {
+      return res.status(400).json({
+        message: 'Names may only contain letters, spaces, apostrophes, hyphens and dots.'
+      });
+    }
+    if (phone && String(phone).trim()) {
+      const p = String(phone).trim();
+      const digits = p.replace(/\D/g, '');
+      if (!/^\+?[0-9\s()\-]+$/.test(p) || digits.length < 9 || digits.length > 15) {
+        return res.status(400).json({ message: 'Please enter a valid phone number.' });
+      }
+    }
+
     if (!acceptTerms) {
       return res.status(400).json({
         message: 'You must accept the Terms of Service and Privacy Policy.'

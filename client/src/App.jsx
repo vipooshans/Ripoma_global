@@ -30,6 +30,7 @@ import CustomerLegal from './pages/customer/Legal';
 import CustomerCheckout from './pages/customer/Checkout';
 import CustomerOrders from './pages/customer/Orders';
 import CustomerOrderConfirmation from './pages/customer/OrderConfirmation';
+import CustomerNotFound from './pages/customer/NotFound';
 import CustomerStorefrontLayout from './components/storefront/CustomerStorefrontLayout';
 
 // Old Pages
@@ -127,6 +128,11 @@ import RemindersBoard from './pages/notifications/Reminders';
 import ActivityLogPage from './pages/notifications/ActivityLog';
 
 import { NotificationProvider } from './context/NotificationContext';
+import { hasStaffSessionHint } from './services/api';
+
+/** Unknown URL: staff with a session go to their dashboard; everyone else gets the customer 404. */
+const UnknownRoute = () =>
+  hasStaffSessionHint() ? <Navigate to="/dashboard" replace /> : <CustomerNotFound />;
 
 function App() {
   return (
@@ -134,8 +140,10 @@ function App() {
       <CustomerAuthProvider>
       <NotificationProvider>
         {/* Toast notifications */}
+      {/* Bottom-centre so toasts never cover the header's Sign In / Register / cart buttons */}
       <Toaster
-        position="top-right"
+        position="bottom-center"
+        containerStyle={{ bottom: 96 }}
         toastOptions={{
           className: 'font-sans text-xs font-semibold text-slate-800',
           success: {
@@ -180,6 +188,8 @@ function App() {
               </ProtectedCustomerRoute>
             }
           />
+          {/* Unknown customer URLs: customer 404, never the staff login */}
+          <Route path="/customer/*" element={<CustomerNotFound />} />
         </Route>
         <Route path="/customer/login" element={<PublicCustomerRoute><CustomerLogin /></PublicCustomerRoute>} />
         <Route path="/customer/register" element={<PublicCustomerRoute><CustomerRegister /></PublicCustomerRoute>} />
@@ -294,8 +304,10 @@ function App() {
           <Route path="notifications/activity-log" element={<ActivityLogPage />} />
         </Route>
 
-        {/* Catch-all fallback redirects to dashboard */}
-        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        {/* Catch-all: staff → dashboard, everyone else → customer 404 (inside storefront layout) */}
+        <Route element={<CustomerStorefrontLayout />}>
+          <Route path="*" element={<UnknownRoute />} />
+        </Route>
       </Routes>
       </NotificationProvider>
       </CustomerAuthProvider>
